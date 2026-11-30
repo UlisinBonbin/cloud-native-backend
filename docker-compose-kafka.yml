@@ -1,88 +1,144 @@
-version: '3.8'
+# Kafka de Peluchitos Bonbin: 3 Zookeeper + 3 brokers + Kafka UI
 
-# ==============================================================================
-# INFRAESTRUCTURA DE APACHE KAFKA CON ZOOKEEPER Y KAFKA-UI (PELUCHITOS BONBIN)
-#
-# Cumple con:
-# - Indicador 1: Brokers accesibles para microservicios.
-# - Requerimiento: Arquitectura Kafka con Zookeeper y brokers.
-# - Requerimiento: Kafka-UI para administración visual de brokers, tópicos y grupos.
-# ==============================================================================
+x-zk: &zk
+  image: confluentinc/cp-zookeeper:7.5.0
+  restart: always
+  networks:
+    - bonbin-network
+
+x-zk-env: &zk-env
+  ZOOKEEPER_CLIENT_PORT: 2181
+  ZOOKEEPER_TICK_TIME: 2000
+  ZOOKEEPER_INIT_LIMIT: 5
+  ZOOKEEPER_SYNC_LIMIT: 2
+  ZOOKEEPER_SERVERS: "zookeeper:2888:3888;zookeeper2:2888:3888;zookeeper3:2888:3888"
+  KAFKA_HEAP_OPTS: "-Xms128m -Xmx128m"
+
+x-kafka: &kafka
+  image: confluentinc/cp-kafka:7.5.0
+  restart: always
+  depends_on:
+    - zookeeper
+    - zookeeper2
+    - zookeeper3
+  networks:
+    - bonbin-network
+
+x-kafka-env: &kafka-env
+  KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181,zookeeper2:2181,zookeeper3:2181
+  KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+  KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+  KAFKA_NUM_PARTITIONS: 3
+  KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+  KAFKA_MIN_INSYNC_REPLICAS: 2
+  KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+  KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+  KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+  KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+  KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+  KAFKA_HEAP_OPTS: "-Xms256m -Xmx256m"
 
 services:
 
-  # ----------------------------------------------------------------------------
-  # ZOOKEEPER: Coordinador distribuido para brokers de Kafka
-  # ----------------------------------------------------------------------------
   zookeeper:
-    image: confluentinc/cp-zookeeper:7.5.0
+    <<: *zk
     container_name: bonbin-zookeeper
-    restart: always
     ports:
       - "2181:2181"
     environment:
-      ZOOKEEPER_CLIENT_PORT: 2181
-      ZOOKEEPER_TICK_TIME: 2000
+      <<: *zk-env
+      ZOOKEEPER_SERVER_ID: 1
     volumes:
-      - zookeeper_data:/var/lib/zookeeper/data
-      - zookeeper_log:/var/lib/zookeeper/log
-    networks:
-      - bonbin-network
+      - zk1_data:/var/lib/zookeeper/data
+      - zk1_log:/var/lib/zookeeper/log
 
-  # ----------------------------------------------------------------------------
-  # BROKER KAFKA 1: Motor de eventos y streaming distribuido
-  # ----------------------------------------------------------------------------
+  zookeeper2:
+    <<: *zk
+    container_name: bonbin-zookeeper2
+    environment:
+      <<: *zk-env
+      ZOOKEEPER_SERVER_ID: 2
+    volumes:
+      - zk2_data:/var/lib/zookeeper/data
+      - zk2_log:/var/lib/zookeeper/log
+
+  zookeeper3:
+    <<: *zk
+    container_name: bonbin-zookeeper3
+    environment:
+      <<: *zk-env
+      ZOOKEEPER_SERVER_ID: 3
+    volumes:
+      - zk3_data:/var/lib/zookeeper/data
+      - zk3_log:/var/lib/zookeeper/log
+
   kafka:
-    image: confluentinc/cp-kafka:7.5.0
+    <<: *kafka
     container_name: bonbin-kafka
     hostname: kafka
-    restart: always
-    depends_on:
-      - zookeeper
     ports:
-      - "9092:9092"     # Acceso para host externo o desarrollo local
-      - "29092:29092"   # Acceso interno dentro de la red Docker
+      - "9092:9092"
+      - "29092:29092"
     environment:
+      <<: *kafka-env
       KAFKA_BROKER_ID: 1
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://${KAFKA_ADVERTISED_HOST:-localhost}:9092
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
     volumes:
-      - kafka_data:/var/lib/kafka/data
-    networks:
-      - bonbin-network
+      - kafka1_data:/var/lib/kafka/data
 
-  # ----------------------------------------------------------------------------
-  # KAFKA-UI: Consola web gráfica para administrar brokers, tópicos y consumer groups
-  # Accesible en: http://<IP>:8085
-  # ----------------------------------------------------------------------------
+  kafka2:
+    <<: *kafka
+    container_name: bonbin-kafka2
+    hostname: kafka2
+    ports:
+      - "9093:9093"
+    environment:
+      <<: *kafka-env
+      KAFKA_BROKER_ID: 2
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka2:29092,PLAINTEXT_HOST://${KAFKA_ADVERTISED_HOST:-localhost}:9093
+    volumes:
+      - kafka2_data:/var/lib/kafka/data
+
+  kafka3:
+    <<: *kafka
+    container_name: bonbin-kafka3
+    hostname: kafka3
+    ports:
+      - "9094:9094"
+    environment:
+      <<: *kafka-env
+      KAFKA_BROKER_ID: 3
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka3:29092,PLAINTEXT_HOST://${KAFKA_ADVERTISED_HOST:-localhost}:9094
+    volumes:
+      - kafka3_data:/var/lib/kafka/data
+
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
     container_name: bonbin-kafka-ui
     restart: always
     depends_on:
       - kafka
+      - kafka2
+      - kafka3
     ports:
       - "8085:8080"
     environment:
       KAFKA_CLUSTERS_0_NAME: bonbin-kafka-cluster
-      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092,kafka2:29092,kafka3:29092
       KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
     networks:
       - bonbin-network
 
 volumes:
-  zookeeper_data:
-    driver: local
-  zookeeper_log:
-    driver: local
-  kafka_data:
-    driver: local
+  zk1_data:
+  zk1_log:
+  zk2_data:
+  zk2_log:
+  zk3_data:
+  zk3_log:
+  kafka1_data:
+  kafka2_data:
+  kafka3_data:
 
 networks:
   bonbin-network:
