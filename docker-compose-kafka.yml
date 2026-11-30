@@ -87,3 +87,4 @@ volumes:
 networks:
   bonbin-network:
     name: bonbin-network
+    driver: bridge
