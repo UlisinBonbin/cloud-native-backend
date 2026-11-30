@@ -43,7 +43,7 @@ kafka:
     pedido-pagado: pedido.pagado.topic
     pedido-cancelado: pedido.cancelado.topic
     partitions: 3
-    replication-factor: 1
+    replication-factor: 3
     retention-ms: 604800000 # 7 días de retención
     cleanup-policy: delete
 
