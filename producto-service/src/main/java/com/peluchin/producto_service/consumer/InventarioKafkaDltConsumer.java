@@ -9,6 +9,8 @@ import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
+
 /**
  * Consumidor de auditoría para Dead Letter Topics (DLT) de Kafka.
  * 
@@ -27,13 +29,16 @@ public class InventarioKafkaDltConsumer {
                     "${kafka.topics.pedido-cancelado:pedido.cancelado.topic}.DLT"
             },
             groupId = "inventario-dlt-audit-group",
-            containerFactory = "kafkaListenerContainerFactory"
+            containerFactory = "dltKafkaListenerContainerFactory"
     )
     public void procesarMensajeFallidoDlt(
-            ConsumerRecord<String, Object> record,
-            @Header(value = KafkaHeaders.DLT_ORIGINAL_TOPIC, required = false) String originalTopic,
-            @Header(value = KafkaHeaders.DLT_EXCEPTION_MESSAGE, required = false) String exceptionMessage,
+            ConsumerRecord<String, String> record,
+            @Header(value = KafkaHeaders.DLT_ORIGINAL_TOPIC, required = false) Object originalTopicHeader,
+            @Header(value = KafkaHeaders.DLT_EXCEPTION_MESSAGE, required = false) Object exceptionMessageHeader,
             Acknowledgment acknowledgment) {
+
+        String originalTopic = decodeHeader(originalTopicHeader);
+        String exceptionMessage = decodeHeader(exceptionMessageHeader);
 
         log.warn("================== [ALERTA KAFKA DLT - EVENTO NO PROCESABLE] ==================");
         log.warn("Tópico DLT: {}, Partición: {}, Offset: {}, Clave: {}",
@@ -45,5 +50,15 @@ public class InventarioKafkaDltConsumer {
 
         // Confirmamos lectura en la DLT para mantener el histórico de offsets al día
         acknowledgment.acknowledge();
+    }
+
+    private String decodeHeader(Object header) {
+        if (header == null) {
+            return "N/A";
+        }
+        if (header instanceof byte[] bytes) {
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
+        return String.valueOf(header);
     }
 }

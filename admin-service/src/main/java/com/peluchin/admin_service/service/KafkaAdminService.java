@@ -164,7 +164,7 @@ public class KafkaAdminService {
                 adminClient.incrementalAlterConfigs(configs).all().get(10, TimeUnit.SECONDS);
             }
 
-            return MensajeRespuesta.ok("Tópico modificado exitosamente", nombreTopico);
+            return MensajeRespuesta.exito("Tópico modificado exitosamente", nombreTopico);
         } catch (Exception ex) {
             log.error("[KAFKA-ADMIN] Error al modificar tópico '{}': {}", nombreTopico, ex.getMessage());
             throw new RuntimeException("Error al modificar tópico '" + nombreTopico + "': " + ex.getMessage(), ex);
@@ -178,7 +178,7 @@ public class KafkaAdminService {
         log.info("[KAFKA-ADMIN] Eliminando tópico '{}'", nombreTopico);
         try {
             adminClient.deleteTopics(Collections.singletonList(nombreTopico)).all().get(10, TimeUnit.SECONDS);
-            return MensajeRespuesta.ok("Tópico eliminado exitosamente", nombreTopico);
+            return MensajeRespuesta.exito("Tópico eliminado exitosamente", nombreTopico);
         } catch (Exception ex) {
             log.error("[KAFKA-ADMIN] Error al eliminar tópico '{}': {}", nombreTopico, ex.getMessage());
             throw new RuntimeException("Error al eliminar tópico '" + nombreTopico + "': " + ex.getMessage(), ex);

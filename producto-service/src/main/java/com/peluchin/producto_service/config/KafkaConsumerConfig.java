@@ -14,8 +14,7 @@ import org.springframework.kafka.core.*;
 import org.springframework.kafka.listener.ContainerProperties;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
-import org.springframework.kafka.support.serializer.JsonDeserializer;
-import org.springframework.kafka.support.serializer.JsonSerializer;
+import org.springframework.kafka.support.converter.StringJacksonJsonMessageConverter;
 import org.springframework.util.backoff.FixedBackOff;
 
 import java.util.HashMap;
@@ -26,7 +25,7 @@ import java.util.Map;
  * 
  * Cumple con:
  * - Indicador 1 (12%): Configuración completa del cliente Kafka (bootstrap servers,
- *   deserializers JSON, consumer group y propiedades avanzadas).
+ *   deserializers + StringJacksonJsonMessageConverter para Jackson 3, consumer group).
  * - Indicador 5 (14%): Contenedor configurado con AckMode.MANUAL_IMMEDIATE para confirmación
  *   explícita y separación limpia de capas.
  * - Indicador 6 (12%): Manejo de errores resiliente con reintentos controlados (FixedBackOff)
@@ -48,16 +47,14 @@ public class KafkaConsumerConfig {
     // =========================================================================
 
     @Bean
-    public ConsumerFactory<String, Object> consumerFactory() {
+    public ConsumerFactory<String, String> consumerFactory() {
         Map<String, Object> props = new HashMap<>();
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
         props.put(ConsumerConfig.GROUP_ID_CONFIG, defaultGroupId);
         props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
-        props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, JsonDeserializer.class);
+        props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
-        props.put(JsonDeserializer.TRUSTED_PACKAGES, "*");
-        props.put(JsonDeserializer.USE_TYPE_INFO_HEADERS, true);
 
         return new DefaultKafkaConsumerFactory<>(props);
     }
@@ -67,16 +64,16 @@ public class KafkaConsumerConfig {
     // =========================================================================
 
     @Bean
-    public ProducerFactory<Object, Object> dltProducerFactory() {
+    public ProducerFactory<String, String> dltProducerFactory() {
         Map<String, Object> configProps = new HashMap<>();
         configProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
         configProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
-        configProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, JsonSerializer.class);
+        configProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         return new DefaultKafkaProducerFactory<>(configProps);
     }
 
     @Bean
-    public KafkaTemplate<Object, Object> dltKafkaTemplate() {
+    public KafkaTemplate<String, String> dltKafkaTemplate() {
         return new KafkaTemplate<>(dltProducerFactory());
     }
 
@@ -85,7 +82,7 @@ public class KafkaConsumerConfig {
     // =========================================================================
 
     @Bean
-    public DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<Object, Object> dltKafkaTemplate) {
+    public DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<String, String> dltKafkaTemplate) {
         // Enruta los mensajes fallidos hacia el tópico con sufijo .DLT
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(
                 dltKafkaTemplate,
@@ -98,21 +95,37 @@ public class KafkaConsumerConfig {
     }
 
     // =========================================================================
-    // CONTENEDOR DE LISTENERS CON ACK MANUAL (Indicador 5)
+    // CONTENEDOR DE LISTENERS CON ACK MANUAL Y CONVERSOR JSON (Indicador 5)
     // =========================================================================
 
     @Bean
-    public ConcurrentKafkaListenerContainerFactory<String, Object> kafkaListenerContainerFactory(
-            ConsumerFactory<String, Object> consumerFactory,
+    public ConcurrentKafkaListenerContainerFactory<String, String> kafkaListenerContainerFactory(
+            ConsumerFactory<String, String> consumerFactory,
             DefaultErrorHandler kafkaErrorHandler) {
 
-        ConcurrentKafkaListenerContainerFactory<String, Object> factory =
+        ConcurrentKafkaListenerContainerFactory<String, String> factory =
                 new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(consumerFactory);
+        // Convierte el JSON recibido directamente al DTO del parámetro @Payload
+        factory.setRecordMessageConverter(new StringJacksonJsonMessageConverter());
         // Indicador 5: Confirmación manual de lectura
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.MANUAL_IMMEDIATE);
         // Indicador 6: Vincular manejador de errores y reintentos
         factory.setCommonErrorHandler(kafkaErrorHandler);
+        return factory;
+    }
+
+    /**
+     * Contenedor dedicado para el consumidor de auditoría DLT (sin reintentos ni re-envío a DLT).
+     */
+    @Bean
+    public ConcurrentKafkaListenerContainerFactory<String, String> dltKafkaListenerContainerFactory(
+            ConsumerFactory<String, String> consumerFactory) {
+
+        ConcurrentKafkaListenerContainerFactory<String, String> factory =
+                new ConcurrentKafkaListenerContainerFactory<>();
+        factory.setConsumerFactory(consumerFactory);
+        factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.MANUAL_IMMEDIATE);
         return factory;
     }
 }

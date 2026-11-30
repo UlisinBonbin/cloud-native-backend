@@ -4,11 +4,13 @@ import com.peluchin.producto_service.event.PedidoCanceladoEvent;
 import com.peluchin.producto_service.event.PedidoItemEvent;
 import com.peluchin.producto_service.event.PedidoPagadoEvent;
 import com.peluchin.producto_service.service.ProductoService;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.Acknowledgment;
+import org.springframework.kafka.support.KafkaHeaders;
+import org.springframework.messaging.handler.annotation.Header;
+import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
 /**
@@ -41,18 +43,20 @@ public class InventarioKafkaConsumer {
             containerFactory = "kafkaListenerContainerFactory"
     )
     public void consumirPedidoPagado(
-            ConsumerRecord<String, PedidoPagadoEvent> record,
+            @Payload PedidoPagadoEvent evento,
+            @Header(KafkaHeaders.RECEIVED_TOPIC) String topic,
+            @Header(KafkaHeaders.RECEIVED_PARTITION) int partition,
+            @Header(KafkaHeaders.OFFSET) long offset,
+            @Header(value = KafkaHeaders.RECEIVED_KEY, required = false) String key,
             Acknowledgment acknowledgment) {
 
-        PedidoPagadoEvent evento = record.value();
-
         log.info("[KAFKA-CONSUMER] Mensaje recibido desde topic='{}', partición={}, offset={}, key='{}'",
-                record.topic(), record.partition(), record.offset(), record.key());
+                topic, partition, offset, key);
 
         // Validación de payload (Indicador 6)
         if (evento == null || evento.getItems() == null || evento.getItems().isEmpty()) {
             log.error("[KAFKA-CONSUMER] Error de validación: Mensaje corrupto o sin items en offset={}. Disparando DLT.",
-                    record.offset());
+                    offset);
             throw new IllegalArgumentException("Payload de PedidoPagadoEvent inválido o sin items");
         }
 
@@ -69,7 +73,7 @@ public class InventarioKafkaConsumer {
         // Confirmación manual (Indicador 5)
         acknowledgment.acknowledge();
         log.info("[KAFKA-CONSUMER] ACK manual confirmado para pedidoId={}, offset={}",
-                evento.getPedidoId(), record.offset());
+                evento.getPedidoId(), offset);
     }
 
     /**
@@ -81,16 +85,18 @@ public class InventarioKafkaConsumer {
             containerFactory = "kafkaListenerContainerFactory"
     )
     public void consumirPedidoCancelado(
-            ConsumerRecord<String, PedidoCanceladoEvent> record,
+            @Payload PedidoCanceladoEvent evento,
+            @Header(KafkaHeaders.RECEIVED_TOPIC) String topic,
+            @Header(KafkaHeaders.RECEIVED_PARTITION) int partition,
+            @Header(KafkaHeaders.OFFSET) long offset,
+            @Header(value = KafkaHeaders.RECEIVED_KEY, required = false) String key,
             Acknowledgment acknowledgment) {
 
-        PedidoCanceladoEvent evento = record.value();
-
         log.info("[KAFKA-CONSUMER] Evento de cancelación recibido desde topic='{}', partición={}, offset={}, key='{}'",
-                record.topic(), record.partition(), record.offset(), record.key());
+                topic, partition, offset, key);
 
         if (evento == null || evento.getItems() == null || evento.getItems().isEmpty()) {
-            log.error("[KAFKA-CONSUMER] Error de validación: Evento de cancelación sin items en offset={}", record.offset());
+            log.error("[KAFKA-CONSUMER] Error de validación: Evento de cancelación sin items en offset={}", offset);
             throw new IllegalArgumentException("Payload de PedidoCanceladoEvent inválido");
         }
 
@@ -106,6 +112,6 @@ public class InventarioKafkaConsumer {
 
         acknowledgment.acknowledge();
         log.info("[KAFKA-CONSUMER] ACK manual confirmado para cancelación de pedidoId={}, offset={}",
-                evento.getPedidoId(), record.offset());
+                evento.getPedidoId(), offset);
     }
 }

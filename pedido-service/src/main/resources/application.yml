@@ -29,11 +29,11 @@ spring:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
       acks: all
       retries: 3
       properties:
-        spring.json.add.type.headers: true
+        spring.json.add.type.headers: false
 
 # ==============================================================================
 # CONFIGURACIÓN CENTRALIZADA DE TÓPICOS KAFKA (Indicadores 1, 2 y 7)
